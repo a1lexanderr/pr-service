@@ -1,0 +1,79 @@
+package postgres
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/a1lexanderr/pr-service/internal/entity"
+	"github.com/a1lexanderr/pr-service/internal/usecase"
+)
+
+type UserRepo struct {
+	pool *pgxpool.Pool
+}
+
+func NewUserRepo(pool *pgxpool.Pool) *UserRepo {
+	return &UserRepo{pool: pool}
+}
+
+var _ usecase.UserRepo = (*UserRepo)(nil)
+
+func (r *UserRepo) GetActiveByTeamID(ctx context.Context, teamID uuid.UUID) ([]entity.User, error) {
+	query := `
+		SELECT id, username, is_active, team_id 
+		FROM users 
+		WHERE team_id = $1 AND is_active = true
+	`
+
+	rows, err := r.pool.Query(ctx, query, teamID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query users: %w", err)
+	}
+
+	defer rows.Close()
+
+	var users []entity.User
+
+	for rows.Next() {
+		var u entity.User
+		err := rows.Scan(&u.ID, &u.Username, &u.IsActive, &u.TeamID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan user: %w", err)
+		}
+		users = append(users, u)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("rows error: %w", err)
+	}
+
+	return users, nil
+}
+
+func (r *UserRepo) Create(ctx context.Context, user entity.User) error {
+	query := `INSERT INTO users (id, username, is_active, team_id) VALUES ($1, $2, $3, $4)`
+	_, err := r.pool.Exec(ctx, query, user.ID, user.Username, user.IsActive, user.TeamID)
+	if err != nil {
+		return fmt.Errorf("failed to insert user: %w", err)
+	}
+	return nil
+}
+
+func (r *UserRepo) GetByID(ctx context.Context, id uuid.UUID) (entity.User, error) {
+	query := `
+		SELECT id, username, is_active, team_id 
+		FROM users 
+		WHERE id = $1
+	`
+
+	var u entity.User
+	err := r.pool.QueryRow(ctx, query, id).Scan(&u.ID, &u.Username, &u.IsActive, &u.TeamID)
+	if err != nil {
+		return entity.User{}, fmt.Errorf("failed to get user: %w", err)
+	}
+
+	return u, nil
+}
