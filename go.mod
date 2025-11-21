@@ -1,0 +1,3 @@
+module github.com/a1lexanderr/pr-service
+
+go 1.24.2
