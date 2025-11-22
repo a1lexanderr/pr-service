@@ -165,7 +165,9 @@ func (r *PRRepo) GetOpenByReviewerIDs(ctx context.Context, reviewerIDs []string)
 	var prIDs []string
 	for rows.Next() {
 		var id string
-		rows.Scan(&id)
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("failed to scan pr id: %w", err)
+		}
 		prIDs = append(prIDs, id)
 	}
 
