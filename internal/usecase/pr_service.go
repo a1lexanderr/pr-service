@@ -241,3 +241,73 @@ func (s *Service) GetTeamByName(ctx context.Context, name string) (entity.Team, 
 func (s *Service) GetReviewStats(ctx context.Context) ([]entity.ReviewerStat, error) {
 	return s.userRepo.GetReviewStats(ctx)
 }
+
+func (s *Service) MassDeactivateUser(ctx context.Context, teamID string, userIDs []string) error {
+	if err := s.userRepo.DeactivateBatch(ctx, userIDs); err != nil {
+		return fmt.Errorf("failed to deactivate users: %w", err)
+	}
+
+	affectedPRs, err := s.prRepo.GetOpenByReviewerIDs(ctx, userIDs)
+	if err != nil {
+		return fmt.Errorf("failed to get affected PRs: %w", err)
+	}
+
+	if len(affectedPRs) == 0 {
+		return nil
+	}
+
+	candidates, err := s.userRepo.GetActiveByTeamID(ctx, teamID)
+	if err != nil {
+		return fmt.Errorf("failed to get candidates: %w", err)
+	}
+
+	replacements := make(map[string][]entity.User)
+
+	for _, pr := range affectedPRs {
+		toRemove := make(map[string]bool)
+		for _, uid := range userIDs {
+			toRemove[uid] = true
+		}
+
+		var newReviewers []entity.User
+		for _, r := range pr.Reviewers {
+			if !toRemove[r.ID] {
+				newReviewers = append(newReviewers, r)
+			}
+		}
+
+		needed := 2 - len(newReviewers)
+
+		if needed > 0 {
+			validCandidates := make([]entity.User, 0)
+			for _, c := range candidates {
+				if c.ID == pr.AuthorID {
+					continue
+				}
+				isAssigned := false
+				for _, nr := range newReviewers {
+					if nr.ID == c.ID {
+						isAssigned = true
+						break
+					}
+				}
+				if isAssigned {
+					continue
+				}
+
+				validCandidates = append(validCandidates, c)
+			}
+
+			added := pickRandomReviewers(validCandidates, needed)
+			newReviewers = append(newReviewers, added...)
+		}
+		replacements[pr.ID] = newReviewers
+	}
+	if len(replacements) > 0 {
+		if err := s.prRepo.UpdateReviewersBatch(ctx, replacements); err != nil {
+			return fmt.Errorf("failed to update reviewers batch: %w", err)
+		}
+	}
+
+	return nil
+}

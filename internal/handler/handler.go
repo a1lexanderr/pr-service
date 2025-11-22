@@ -36,6 +36,8 @@ func (h *Handler) InitRoutes() *chi.Mux {
 
 	r.Get("/stats", h.getStats)
 
+	r.Post("/team/mass-deactivate", h.massDeactivate)
+
 	return r
 }
 

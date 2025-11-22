@@ -13,6 +13,7 @@ type UserRepo interface {
 	GetAllByTeamID(ctx context.Context, teamID string) ([]entity.User, error)
 	Update(ctx context.Context, user entity.User) error
 	GetReviewStats(ctx context.Context) ([]entity.ReviewerStat, error)
+	DeactivateBatch(ctx context.Context, ids []string) error
 }
 
 type TeamRepo interface {
@@ -26,4 +27,6 @@ type PRRepo interface {
 	GetByID(ctx context.Context, id string) (entity.PullRequest, error)
 	Update(ctx context.Context, pr entity.PullRequest) error
 	GetByReviewerID(ctx context.Context, reviewerID string) ([]entity.PullRequest, error)
+	GetOpenByReviewerIDs(ctx context.Context, reviewerIDs []string) ([]entity.PullRequest, error)
+	UpdateReviewersBatch(ctx context.Context, replacements map[string][]entity.User) error
 }

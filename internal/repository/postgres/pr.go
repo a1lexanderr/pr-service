@@ -147,3 +147,67 @@ func (r *PRRepo) GetByReviewerID(ctx context.Context, reviewerID string) ([]enti
 
 	return prs, nil
 }
+
+func (r *PRRepo) GetOpenByReviewerIDs(ctx context.Context, reviewerIDs []string) ([]entity.PullRequest, error) {
+	query := `
+		SELECT DISTINCT pr_id 
+		FROM pr_reviewers 
+		JOIN pull_requests pr ON pr.id = pr_reviewers.pr_id
+		WHERE pr_reviewers.user_id = ANY($1) AND pr.status = 'OPEN'
+	`
+
+	rows, err := r.pool.Query(ctx, query, reviewerIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var prIDs []string
+	for rows.Next() {
+		var id string
+		rows.Scan(&id)
+		prIDs = append(prIDs, id)
+	}
+
+	if len(prIDs) == 0 {
+		return nil, nil
+	}
+
+	return r.getByIDs(ctx, prIDs)
+}
+
+func (r *PRRepo) getByIDs(ctx context.Context, ids []string) ([]entity.PullRequest, error) {
+	var res []entity.PullRequest
+	for _, id := range ids {
+		pr, err := r.GetByID(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, pr)
+	}
+	return res, nil
+}
+
+func (r *PRRepo) UpdateReviewersBatch(ctx context.Context, replacements map[string][]entity.User) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	delQuery := `DELETE FROM pr_reviewers WHERE pr_id = $1`
+	insQuery := `INSERT INTO pr_reviewers (pr_id, user_id) VALUES ($1, $2)`
+
+	for prID, reviewers := range replacements {
+		if _, err := tx.Exec(ctx, delQuery, prID); err != nil {
+			return err
+		}
+		for _, u := range reviewers {
+			if _, err := tx.Exec(ctx, insQuery, prID, u.ID); err != nil {
+				return err
+			}
+		}
+	}
+
+	return tx.Commit(ctx)
+}

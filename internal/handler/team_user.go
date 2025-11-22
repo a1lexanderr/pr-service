@@ -147,3 +147,24 @@ func (h *Handler) getTeam(w http.ResponseWriter, r *http.Request) {
 		"members":   memberDtos,
 	})
 }
+
+func (h *Handler) massDeactivate(w http.ResponseWriter, r *http.Request) {
+	type reqBody struct {
+		TeamID  string   `json:"team_id"`
+		UserIDs []string `json:"user_ids"`
+	}
+
+	var req reqBody
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		h.respondError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+
+	err := h.service.MassDeactivateUser(r.Context(), req.TeamID, req.UserIDs)
+	if err != nil {
+		h.respondError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	h.respondJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}

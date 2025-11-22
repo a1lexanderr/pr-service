@@ -151,3 +151,9 @@ func (r *UserRepo) GetReviewStats(ctx context.Context) ([]entity.ReviewerStat, e
 
 	return stats, nil
 }
+
+func (r *UserRepo) DeactivateBatch(ctx context.Context, ids []string) error {
+	query := `UPDATE users SET is_active = false WHERE id = ANY($1)`
+	_, err := r.pool.Exec(ctx, query, ids)
+	return err
+}
