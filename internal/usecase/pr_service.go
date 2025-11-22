@@ -13,12 +13,14 @@ import (
 
 type Service struct {
 	userRepo UserRepo
+	teamRepo TeamRepo
 	prRepo   PRRepo
 }
 
-func NewService(u UserRepo, p PRRepo) *Service {
+func NewService(u UserRepo, t TeamRepo, p PRRepo) *Service {
 	return &Service{
 		userRepo: u,
+		teamRepo: t,
 		prRepo:   p,
 	}
 }
@@ -162,4 +164,28 @@ func pickRandomReviewers(users []entity.User, n int) []entity.User {
 	})
 
 	return shuffled[:n]
+}
+
+func (s *Service) CreateTeam(ctx context.Context, name string) (entity.Team, error) {
+	team := entity.Team{
+		ID:   uuid.New(),
+		Name: name,
+	}
+	if err := s.teamRepo.Create(ctx, team); err != nil {
+		return entity.Team{}, err
+	}
+	return team, nil
+}
+
+func (s *Service) CreateUser(ctx context.Context, username string, teamID uuid.UUID) (entity.User, error) {
+	user := entity.User{
+		ID:       uuid.New(),
+		Username: username,
+		TeamID:   teamID,
+		IsActive: true,
+	}
+	if err := s.userRepo.Create(ctx, user); err != nil {
+		return entity.User{}, err
+	}
+	return user, nil
 }
