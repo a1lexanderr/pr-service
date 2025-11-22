@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/a1lexanderr/pr-service/internal/entity"
@@ -53,7 +52,7 @@ func (r *PRRepo) Create(ctx context.Context, pr entity.PullRequest) error {
 	return nil
 }
 
-func (r *PRRepo) GetByID(ctx context.Context, id uuid.UUID) (entity.PullRequest, error) {
+func (r *PRRepo) GetByID(ctx context.Context, id string) (entity.PullRequest, error) {
 	queryPR := `
 		SELECT id, title, author_id, status, created_at 
 		FROM pull_requests 
@@ -97,7 +96,9 @@ func (r *PRRepo) Update(ctx context.Context, pr entity.PullRequest) error {
 	}
 	defer tx.Rollback(ctx)
 
-	_, err = tx.Exec(ctx, "UPDATE pull_requests SET status=$1 WHERE id=$2", pr.Status, pr.ID)
+	_, err = tx.Exec(ctx,
+		"UPDATE pull_requests SET status=$1, merged_at=$2 WHERE id=$3",
+		pr.Status, pr.MergedAt, pr.ID)
 	if err != nil {
 		return err
 	}
@@ -108,7 +109,7 @@ func (r *PRRepo) Update(ctx context.Context, pr entity.PullRequest) error {
 	}
 
 	for _, rev := range pr.Reviewers {
-		_, err := tx.Exec(ctx, "INSERT INTO pr_reviewers (pr_id, user_id) VALUES ($1, $2)", pr.ID, rev.ID)
+		_, err = tx.Exec(ctx, "INSERT INTO pr_reviewers (pr_id, user_id) VALUES ($1, $2)", pr.ID, rev.ID)
 		if err != nil {
 			return err
 		}
@@ -117,7 +118,7 @@ func (r *PRRepo) Update(ctx context.Context, pr entity.PullRequest) error {
 	return tx.Commit(ctx)
 }
 
-func (r *PRRepo) GetByReviewerID(ctx context.Context, reviewerID uuid.UUID) ([]entity.PullRequest, error) {
+func (r *PRRepo) GetByReviewerID(ctx context.Context, reviewerID string) ([]entity.PullRequest, error) {
 	query := `SELECT pr_id FROM pr_reviewers WHERE user_id = $1`
 
 	rows, err := r.pool.Query(ctx, query, reviewerID)
@@ -126,9 +127,9 @@ func (r *PRRepo) GetByReviewerID(ctx context.Context, reviewerID uuid.UUID) ([]e
 	}
 	defer rows.Close()
 
-	var prIDs []uuid.UUID
+	var prIDs []string
 	for rows.Next() {
-		var id uuid.UUID
+		var id string
 		if err := rows.Scan(&id); err != nil {
 			return nil, fmt.Errorf("failed to scan pr id: %w", err)
 		}

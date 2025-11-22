@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/a1lexanderr/pr-service/internal/entity"
-	"github.com/google/uuid"
 )
 
 type Service struct {
@@ -25,7 +24,7 @@ func NewService(u UserRepo, t TeamRepo, p PRRepo) *Service {
 	}
 }
 
-func (s *Service) CreatePR(ctx context.Context, title string, authorID uuid.UUID) (entity.PullRequest, error) {
+func (s *Service) CreatePR(ctx context.Context, id string, title string, authorID string) (entity.PullRequest, error) {
 	author, err := s.userRepo.GetByID(ctx, authorID)
 	if err != nil {
 		return entity.PullRequest{}, fmt.Errorf("author not found: %w", err)
@@ -46,7 +45,7 @@ func (s *Service) CreatePR(ctx context.Context, title string, authorID uuid.UUID
 	reviewers := pickRandomReviewers(validCandidates, 2)
 
 	pr := entity.PullRequest{
-		ID:        uuid.New(),
+		ID:        id,
 		Title:     title,
 		AuthorID:  authorID,
 		Status:    entity.PRStatusOpen,
@@ -61,14 +60,14 @@ func (s *Service) CreatePR(ctx context.Context, title string, authorID uuid.UUID
 	return pr, nil
 }
 
-func (s *Service) ResetReviewer(ctx context.Context, prID uuid.UUID, oldReviewerID uuid.UUID) (entity.PullRequest, error) {
+func (s *Service) ResetReviewer(ctx context.Context, prID string, oldReviewerID string) (entity.PullRequest, entity.User, error) {
 	pr, err := s.prRepo.GetByID(ctx, prID)
 	if err != nil {
-		return entity.PullRequest{}, fmt.Errorf("pr not found: %w", err)
+		return entity.PullRequest{}, entity.User{}, fmt.Errorf("pr not found: %w", err)
 	}
 
 	if pr.Status == entity.PRStatusMerged {
-		return entity.PullRequest{}, errors.New("cannot change reviewers for merged PR")
+		return entity.PullRequest{}, entity.User{}, errors.New("cannot change reviewers for merged PR")
 	}
 
 	reviewerIndex := -1
@@ -81,12 +80,12 @@ func (s *Service) ResetReviewer(ctx context.Context, prID uuid.UUID, oldReviewer
 		}
 	}
 	if reviewerIndex == -1 {
-		return entity.PullRequest{}, errors.New("reviewer not found in this PR")
+		return entity.PullRequest{}, entity.User{}, errors.New("reviewer not found in this PR")
 	}
 
 	candidates, err := s.userRepo.GetActiveByTeamID(ctx, oldReviewer.TeamID)
 	if err != nil {
-		return entity.PullRequest{}, err
+		return entity.PullRequest{}, entity.User{}, err
 	}
 
 	validCandidates := make([]entity.User, 0)
@@ -114,7 +113,7 @@ func (s *Service) ResetReviewer(ctx context.Context, prID uuid.UUID, oldReviewer
 	}
 
 	if len(validCandidates) == 0 {
-		return entity.PullRequest{}, errors.New("no other candidates available for replacement")
+		return entity.PullRequest{}, entity.User{}, errors.New("no other candidates available for replacement")
 	}
 
 	newReviewer := pickRandomReviewers(validCandidates, 1)[0]
@@ -122,13 +121,13 @@ func (s *Service) ResetReviewer(ctx context.Context, prID uuid.UUID, oldReviewer
 	pr.Reviewers[reviewerIndex] = newReviewer
 
 	if err := s.prRepo.Update(ctx, pr); err != nil {
-		return entity.PullRequest{}, fmt.Errorf("failed to update pr: %w", err)
+		return entity.PullRequest{}, entity.User{}, fmt.Errorf("failed to update pr: %w", err)
 	}
 
-	return pr, nil
+	return pr, newReviewer, nil
 }
 
-func (s *Service) MergePR(ctx context.Context, prID uuid.UUID) (entity.PullRequest, error) {
+func (s *Service) MergePR(ctx context.Context, prID string) (entity.PullRequest, error) {
 	pr, err := s.prRepo.GetByID(ctx, prID)
 	if err != nil {
 		return entity.PullRequest{}, err
@@ -139,15 +138,16 @@ func (s *Service) MergePR(ctx context.Context, prID uuid.UUID) (entity.PullReque
 	}
 
 	pr.Status = entity.PRStatusMerged
+	now := time.Now()
+	pr.MergedAt = &now
 
 	if err := s.prRepo.Update(ctx, pr); err != nil {
 		return entity.PullRequest{}, err
 	}
-
 	return pr, nil
 }
 
-func (s *Service) GetPRsByReviewer(ctx context.Context, reviewerID uuid.UUID) ([]entity.PullRequest, error) {
+func (s *Service) GetPRsByReviewer(ctx context.Context, reviewerID string) ([]entity.PullRequest, error) {
 	return s.prRepo.GetByReviewerID(ctx, reviewerID)
 }
 
@@ -166,20 +166,30 @@ func pickRandomReviewers(users []entity.User, n int) []entity.User {
 	return shuffled[:n]
 }
 
-func (s *Service) CreateTeam(ctx context.Context, name string) (entity.Team, error) {
+func (s *Service) CreateTeam(ctx context.Context, teamID string, name string, members []entity.User) (entity.Team, error) {
 	team := entity.Team{
-		ID:   uuid.New(),
+		ID:   teamID,
 		Name: name,
 	}
+
 	if err := s.teamRepo.Create(ctx, team); err != nil {
-		return entity.Team{}, err
+		return entity.Team{}, fmt.Errorf("failed to create team: %w", err)
 	}
+
+	for _, member := range members {
+		member.TeamID = team.ID
+
+		if err := s.userRepo.Create(ctx, member); err != nil {
+			return entity.Team{}, fmt.Errorf("failed to create member %s: %w", member.Username, err)
+		}
+	}
+
 	return team, nil
 }
 
-func (s *Service) CreateUser(ctx context.Context, username string, teamID uuid.UUID) (entity.User, error) {
+func (s *Service) CreateUser(ctx context.Context, id string, username string, teamID string) (entity.User, error) {
 	user := entity.User{
-		ID:       uuid.New(),
+		ID:       id,
 		Username: username,
 		TeamID:   teamID,
 		IsActive: true,
@@ -188,4 +198,42 @@ func (s *Service) CreateUser(ctx context.Context, username string, teamID uuid.U
 		return entity.User{}, err
 	}
 	return user, nil
+}
+
+func (s *Service) SetUserActive(ctx context.Context, userID string, isActive bool) (entity.User, string, error) {
+	user, err := s.userRepo.GetByID(ctx, userID)
+	if err != nil {
+		return entity.User{}, "", fmt.Errorf("user not found: %w", err)
+	}
+
+	user.IsActive = isActive
+
+	if err := s.userRepo.Update(ctx, user); err != nil {
+		return entity.User{}, "", fmt.Errorf("failed to update user: %w", err)
+	}
+
+	team, err := s.teamRepo.GetByID(ctx, user.TeamID)
+	if err != nil {
+		return user, "", nil
+	}
+
+	return user, team.Name, nil
+}
+
+func (s *Service) GetTeamFullInfo(ctx context.Context, name string) (entity.Team, []entity.User, error) {
+	team, err := s.teamRepo.GetByName(ctx, name)
+	if err != nil {
+		return entity.Team{}, nil, fmt.Errorf("failed to get team: %w", err)
+	}
+
+	members, err := s.userRepo.GetAllByTeamID(ctx, team.ID)
+	if err != nil {
+		return entity.Team{}, nil, fmt.Errorf("failed to get members: %w", err)
+	}
+
+	return team, members, nil
+}
+
+func (s *Service) GetTeamByName(ctx context.Context, name string) (entity.Team, error) {
+	return s.teamRepo.GetByName(ctx, name)
 }

@@ -3,100 +3,110 @@ package handler
 import (
 	"encoding/json"
 	"net/http"
-
-	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
 )
 
 func (h *Handler) createPR(w http.ResponseWriter, r *http.Request) {
-	type request struct {
-		Title    string `json:"title"`
+	type reqBody struct {
+		PRID     string `json:"pull_request_id"`
+		Name     string `json:"pull_request_name"`
 		AuthorID string `json:"author_id"`
 	}
 
-	var req request
+	var req reqBody
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		h.respondError(w, http.StatusBadRequest, "invalid request body")
+		h.respondError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
 
-	authorUUID, err := uuid.Parse(req.AuthorID)
-	if err != nil {
-		h.respondError(w, http.StatusBadRequest, "invalid author_id uuid")
-		return
-	}
-
-	pr, err := h.service.CreatePR(r.Context(), req.Title, authorUUID)
+	pr, err := h.service.CreatePR(r.Context(), req.PRID, req.Name, req.AuthorID)
 	if err != nil {
 		h.respondError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 
-	h.respondJSON(w, http.StatusCreated, pr)
+	reviewerIDs := make([]string, 0, len(pr.Reviewers))
+	for _, rev := range pr.Reviewers {
+		reviewerIDs = append(reviewerIDs, rev.ID)
+	}
+
+	response := map[string]interface{}{
+		"pr": map[string]interface{}{
+			"pull_request_id":    pr.ID,
+			"pull_request_name":  pr.Title,
+			"author_id":          pr.AuthorID,
+			"status":             pr.Status,
+			"assigned_reviewers": reviewerIDs,
+		},
+	}
+
+	h.respondJSON(w, http.StatusCreated, response)
 }
 
 func (h *Handler) mergePR(w http.ResponseWriter, r *http.Request) {
-	idStr := chi.URLParam(r, "id")
-	prID, err := uuid.Parse(idStr)
-	if err != nil {
-		h.respondError(w, http.StatusBadRequest, "invalid pr id")
-		return
+	type reqBody struct {
+		PRID string `json:"pull_request_id"`
 	}
-
-	pr, err := h.service.MergePR(r.Context(), prID)
-	if err != nil {
-		h.respondError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-
-	h.respondJSON(w, http.StatusOK, pr)
-}
-
-func (h *Handler) resetReviewer(w http.ResponseWriter, r *http.Request) {
-	idStr := chi.URLParam(r, "id")
-	prID, err := uuid.Parse(idStr)
-	if err != nil {
-		h.respondError(w, http.StatusBadRequest, "invalid pr id")
-		return
-	}
-
-	type request struct {
-		OldReviewerID string `json:"old_reviewer_id"`
-	}
-	var req request
+	var req reqBody
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		h.respondError(w, http.StatusBadRequest, "invalid body")
+		h.respondError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
 
-	oldRevID, err := uuid.Parse(req.OldReviewerID)
-	if err != nil {
-		h.respondError(w, http.StatusBadRequest, "invalid reviewer uuid")
-		return
-	}
-
-	pr, err := h.service.ResetReviewer(r.Context(), prID, oldRevID)
+	pr, err := h.service.MergePR(r.Context(), req.PRID)
 	if err != nil {
 		h.respondError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 
-	h.respondJSON(w, http.StatusOK, pr)
+	reviewerIDs := make([]string, 0, len(pr.Reviewers))
+	for _, rev := range pr.Reviewers {
+		reviewerIDs = append(reviewerIDs, rev.ID)
+	}
+
+	response := map[string]interface{}{
+		"pr": map[string]interface{}{
+			"pull_request_id":    pr.ID,
+			"pull_request_name":  pr.Title,
+			"author_id":          pr.AuthorID,
+			"status":             pr.Status,
+			"assigned_reviewers": reviewerIDs,
+			"mergedAt":           pr.MergedAt,
+		},
+	}
+	h.respondJSON(w, http.StatusOK, response)
 }
 
-func (h *Handler) getReviewerPRs(w http.ResponseWriter, r *http.Request) {
-	idStr := chi.URLParam(r, "id")
-	revID, err := uuid.Parse(idStr)
-	if err != nil {
-		h.respondError(w, http.StatusBadRequest, "invalid reviewer id")
+func (h *Handler) reassignReviewer(w http.ResponseWriter, r *http.Request) {
+	type reqBody struct {
+		PRID      string `json:"pull_request_id"`
+		OldUserID string `json:"old_user_id"`
+	}
+	var req reqBody
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		h.respondError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
 
-	prs, err := h.service.GetPRsByReviewer(r.Context(), revID)
+	pr, newReviewer, err := h.service.ResetReviewer(r.Context(), req.PRID, req.OldUserID)
 	if err != nil {
 		h.respondError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 
-	h.respondJSON(w, http.StatusOK, prs)
+	reviewerIDs := make([]string, 0, len(pr.Reviewers))
+	for _, rev := range pr.Reviewers {
+		reviewerIDs = append(reviewerIDs, rev.ID)
+	}
+
+	response := map[string]interface{}{
+		"pr": map[string]interface{}{
+			"pull_request_id":    pr.ID,
+			"pull_request_name":  pr.Title,
+			"author_id":          pr.AuthorID,
+			"status":             pr.Status,
+			"assigned_reviewers": reviewerIDs,
+		},
+		"replaced_by": newReviewer.ID,
+	}
+	h.respondJSON(w, http.StatusOK, response)
 }

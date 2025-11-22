@@ -4,10 +4,9 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"github.com/a1lexanderr/pr-service/internal/usecase"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
-
-	"github.com/a1lexanderr/pr-service/internal/usecase"
 )
 
 type Handler struct {
@@ -25,15 +24,15 @@ func (h *Handler) InitRoutes() *chi.Mux {
 	r.Use(middleware.Recoverer)
 	r.Use(middleware.URLFormat)
 
-	r.Route("/api/v1", func(r chi.Router) {
-		r.Post("/pull-requests", h.createPR)
-		r.Post("/pull-requests/{id}/merge", h.mergePR)
-		r.Post("/pull-requests/{id}/reset-reviewer", h.resetReviewer)
-		r.Get("/reviewers/{id}/pull-requests", h.getReviewerPRs)
+	r.Post("/team/add", h.addTeam)
+	r.Get("/team/get", h.getTeam)
 
-		r.Post("/users", h.createUser)
-		r.Post("/teams", h.createTeam)
-	})
+	r.Post("/users/setIsActive", h.setUserActive)
+	r.Get("/users/getReview", h.getUserReviews)
+
+	r.Post("/pullRequest/create", h.createPR)
+	r.Post("/pullRequest/merge", h.mergePR)
+	r.Post("/pullRequest/reassign", h.reassignReviewer)
 
 	return r
 }
@@ -45,5 +44,32 @@ func (h *Handler) respondJSON(w http.ResponseWriter, status int, payload interfa
 }
 
 func (h *Handler) respondError(w http.ResponseWriter, status int, message string) {
-	h.respondJSON(w, status, map[string]string{"error": message})
+	var code string
+
+	switch message {
+	case "cannot change reviewers for merged PR":
+		code = "PR_MERGED"
+	case "reviewer not found in this PR":
+		code = "NOT_ASSIGNED"
+	case "no other candidates available for replacement":
+		code = "NO_CANDIDATE"
+	case "pr already merged":
+		code = "PR_MERGED"
+	default:
+		if status == http.StatusNotFound {
+			code = "NOT_FOUND"
+		} else if status == http.StatusConflict {
+			code = "PR_EXISTS"
+		} else {
+			code = "INTERNAL_ERROR"
+		}
+	}
+
+	resp := map[string]interface{}{
+		"error": map[string]string{
+			"code":    code,
+			"message": message,
+		},
+	}
+	h.respondJSON(w, status, resp)
 }

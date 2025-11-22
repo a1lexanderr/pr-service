@@ -2,8 +2,6 @@ package entity
 
 import (
 	"time"
-
-	"github.com/google/uuid"
 )
 
 type PRStatus string
@@ -14,22 +12,23 @@ const (
 )
 
 type Team struct {
-	ID   uuid.UUID
+	ID   string
 	Name string
 }
 
 type User struct {
-	ID       uuid.UUID
+	ID       string
 	Username string
 	IsActive bool
-	TeamID   uuid.UUID
+	TeamID   string
 }
 
 type PullRequest struct {
-	ID        uuid.UUID
+	ID        string
 	Title     string
-	AuthorID  uuid.UUID
+	AuthorID  string
 	Status    PRStatus
 	Reviewers []User
 	CreatedAt time.Time
+	MergedAt  *time.Time
 }

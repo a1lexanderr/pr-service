@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/a1lexanderr/pr-service/internal/entity"
@@ -30,13 +29,23 @@ func (r *TeamRepo) Create(ctx context.Context, team entity.Team) error {
 	return nil
 }
 
-func (r *TeamRepo) GetByID(ctx context.Context, id uuid.UUID) (entity.Team, error) {
+func (r *TeamRepo) GetByID(ctx context.Context, id string) (entity.Team, error) {
 	query := `SELECT id, name FROM teams WHERE id = $1`
 
 	var t entity.Team
 	err := r.pool.QueryRow(ctx, query, id).Scan(&t.ID, &t.Name)
 	if err != nil {
 		return entity.Team{}, fmt.Errorf("failed to get team: %w", err)
+	}
+	return t, nil
+}
+
+func (r *TeamRepo) GetByName(ctx context.Context, name string) (entity.Team, error) {
+	query := `SELECT id, name FROM teams WHERE name = $1`
+	var t entity.Team
+	err := r.pool.QueryRow(ctx, query, name).Scan(&t.ID, &t.Name)
+	if err != nil {
+		return entity.Team{}, fmt.Errorf("team not found: %w", err)
 	}
 	return t, nil
 }

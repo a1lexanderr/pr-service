@@ -15,7 +15,8 @@ CREATE TABLE IF NOT EXISTS pull_requests (
     title VARCHAR(255) NOT NULL,
     author_id VARCHAR(255) REFERENCES users(id),
     status VARCHAR(50) NOT NULL DEFAULT 'OPEN',
-    created_at TIMESTAMP DEFAULT NOW()
+    created_at TIMESTAMP DEFAULT NOW(),
+    merged_at TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS pr_reviewers (
