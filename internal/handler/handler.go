@@ -34,6 +34,8 @@ func (h *Handler) InitRoutes() *chi.Mux {
 	r.Post("/pullRequest/merge", h.mergePR)
 	r.Post("/pullRequest/reassign", h.reassignReviewer)
 
+	r.Get("/stats", h.getStats)
+
 	return r
 }
 

@@ -123,3 +123,31 @@ func (r *UserRepo) GetAllByTeamID(ctx context.Context, teamID string) ([]entity.
 
 	return users, nil
 }
+
+func (r *UserRepo) GetReviewStats(ctx context.Context) ([]entity.ReviewerStat, error) {
+	query := `
+		SELECT u.id, u.username, COUNT(pr.pr_id) as review_count
+		FROM users u
+		LEFT JOIN pr_reviewers pr ON u.id = pr.user_id
+		GROUP BY u.id, u.username
+		ORDER BY review_count DESC
+	`
+
+	rows, err := r.pool.Query(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query stats: %w", err)
+	}
+	defer rows.Close()
+
+	var stats []entity.ReviewerStat
+
+	for rows.Next() {
+		var s entity.ReviewerStat
+		if err := rows.Scan(&s.UserID, &s.Username, &s.ReviewCount); err != nil {
+			return nil, fmt.Errorf("failed to scan stat: %w", err)
+		}
+		stats = append(stats, s)
+	}
+
+	return stats, nil
+}

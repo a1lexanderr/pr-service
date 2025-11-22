@@ -32,3 +32,9 @@ type PullRequest struct {
 	CreatedAt time.Time
 	MergedAt  *time.Time
 }
+
+type ReviewerStat struct {
+	UserID      string
+	Username    string
+	ReviewCount int
+}

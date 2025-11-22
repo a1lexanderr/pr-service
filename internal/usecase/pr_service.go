@@ -237,3 +237,7 @@ func (s *Service) GetTeamFullInfo(ctx context.Context, name string) (entity.Team
 func (s *Service) GetTeamByName(ctx context.Context, name string) (entity.Team, error) {
 	return s.teamRepo.GetByName(ctx, name)
 }
+
+func (s *Service) GetReviewStats(ctx context.Context) ([]entity.ReviewerStat, error) {
+	return s.userRepo.GetReviewStats(ctx)
+}

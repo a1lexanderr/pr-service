@@ -12,6 +12,7 @@ type UserRepo interface {
 	GetActiveByTeamID(ctx context.Context, teamID string) ([]entity.User, error)
 	GetAllByTeamID(ctx context.Context, teamID string) ([]entity.User, error)
 	Update(ctx context.Context, user entity.User) error
+	GetReviewStats(ctx context.Context) ([]entity.ReviewerStat, error)
 }
 
 type TeamRepo interface {
